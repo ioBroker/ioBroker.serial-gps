@@ -110,6 +110,8 @@ export class SerialGpsAdapter extends Adapter {
     /** Last position written to the states, base for interval and distance of the next one */
     private lastPosition: { lat: number; lon: number } | null = null;
     private recvBuffer = '';
+    /** A loop is taking lines out of `recvBuffer`; a second one would interleave the sentences */
+    private parsingBuffer = false;
     private lastDate = ''; // ddmmyy aus letztem RMC, für GGA Zeitkombination
     private udpServer?: Socket;
     /** Live port is closed on purpose (baud rate detection / test running) - do not reconnect */
@@ -606,21 +608,32 @@ export class SerialGpsAdapter extends Adapter {
         }
     }
 
+    /**
+     * Append a chunk and parse the complete lines in the order they arrived. The chunk is appended
+     * synchronously; while a previous call is still parsing, that call also takes the new lines, so
+     * a later position can never be written before an earlier one.
+     */
     private async processReceivedData(data: Buffer): Promise<void> {
-        const chunk = data.toString('utf8');
-        this.recvBuffer += chunk;
-
-        let idx = this.recvBuffer.indexOf('\n');
-        // process complete lines only (lines end with `\n`)
-        while (idx !== -1) {
-            const line = this.recvBuffer.slice(0, idx + 1); // include newline
-            this.recvBuffer = this.recvBuffer.slice(idx + 1);
-            try {
-                await this.parseData(line);
-            } catch (e) {
-                this.log.error(`Error processing serial data: ${(e as Error).message || e}`);
+        this.recvBuffer += data.toString('utf8');
+        if (this.parsingBuffer) {
+            return;
+        }
+        this.parsingBuffer = true;
+        try {
+            let idx = this.recvBuffer.indexOf('\n');
+            // process complete lines only (lines end with `\n`)
+            while (idx !== -1) {
+                const line = this.recvBuffer.slice(0, idx + 1); // include newline
+                this.recvBuffer = this.recvBuffer.slice(idx + 1);
+                try {
+                    await this.parseData(line);
+                } catch (e) {
+                    this.log.error(`Error processing serial data: ${(e as Error).message || e}`);
+                }
+                idx = this.recvBuffer.indexOf('\n');
             }
-            idx = this.recvBuffer.indexOf('\n');
+        } finally {
+            this.parsingBuffer = false;
         }
     }
 
@@ -717,9 +730,10 @@ export class SerialGpsAdapter extends Adapter {
             const sock = createSocket('udp4');
 
             sock.on('message', async (data: Buffer): Promise<void> => {
+                // Pushed to the handler first: it appends synchronously, so the datagrams keep their order
+                const processing = this.processReceivedData(Buffer.from(`${data.toString()}\n`));
                 await this.setStateIfChangedAsync('info.connection', true);
-                // Just push the data to handler
-                await this.processReceivedData(Buffer.from(`${data.toString()}\n`));
+                await processing;
             });
 
             sock.on('error', (err: Error) => this.log.error(`UDP server error: ${err.message || err}`));
