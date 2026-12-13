@@ -12,11 +12,11 @@ ioBroker adapter that reads NMEA GPS data from a serial/USB GPS receiver and pub
 npm run build          # compile src/*.ts -> build/ via tsc -p tsconfig.build.json
 npm run lint           # eslint -c eslint.config.mjs
 npm test               # alias for test:integration
-npm run test:integration   # mocha test/adapter.test.js --exit (spins up a real js-controller)
+npm run test:integration   # mocha test/integration.js --exit (@iobroker/testing: default startup test + NMEA parser suite, spins up a real js-controller)
 npm run test:package       # mocha test/package.test.js --exit (validates io-package.json / package.json)
 ```
 
-Run a single integration assertion: `npx mocha test/adapter.test.js --exit --grep "must see position"`.
+Run a single integration assertion: `npx mocha test/integration.js --exit --grep "must see position"`. Keep `tests.integration()` with its default startup test: the repository checker (W3053) looks for its log lines in the CI job.
 
 There is **no watch task**: edit `src/`, run `npm run build`, then test. `build/` is the published artifact (declared in `package.json` `files` and `main`); commit it only via the release flow, not by hand.
 
@@ -28,11 +28,11 @@ Almost everything lives in **`src/main.ts`** — a single `SerialGpsAdapter exte
 
 **Used resources (js-controller 8):** `common.declareUsedResources: true` in `io-package.json` means the instance itself tells js-controller 8 which exclusive resources it occupies (`system.host.<name>.usedResources.serialPort`). Two types are reported (`usedResources.<type>`): `serialPort` and, in test mode, `udpPort`. `openPort()` asks for a conflicting instance before opening (`reportResourceConflict`), registers the resolved path once `open` succeeds and frees it on `close` (not on unload — the host handles stopped instances). `openUdpServer()` asks before binding and registers on `listening`; it is never freed, because the socket only closes on unload. The admin `test`/`detectBaudRate` only ask for conflicts. All helpers are feature-detected (`CONTROLLER_USED_RESOURCES`) and never throw, so older controllers are unaffected. A new resource type goes into the `UsedResources` map in that module.
 
-**Data flow:** raw bytes → `processReceivedData()` (line buffering on `\n`) → `parseData()` (splits a line into `$`-delimited sentences, verifies checksum, dispatches by sentence type) → `setStateIfChangedAsync()` → ioBroker states under `gps.*` and `info.connection`.
+**Data flow:** raw bytes → `processReceivedData()` (line buffering on `\n`; the chunk is appended synchronously and only one loop drains the buffer at a time (`parsingBuffer`), so lines keep their arrival order — do not put an `await` before the append) → `parseData()` (splits a line into `$`-delimited sentences, verifies checksum, dispatches by sentence type) → `setStateIfChangedAsync()` → ioBroker states under `gps.*` and `info.connection`.
 
 **Two input sources feed the same pipeline:**
 - `openPort()` — the real `SerialPort`. Handles `data`/`error`/`close` events and auto-reconnects after 5s via `reconnectTimer` (guarded with `||=` so only one timer is ever pending).
-- `openUdpServer()` — a UDP socket on port **50547**, opened only when `config.test` is true. This is how the integration test injects NMEA sentences without hardware (see `test/adapter.test.js` sending UDP datagrams). Keep this path working when touching `processReceivedData`.
+- `openUdpServer()` — a UDP socket on port **50547**, opened only when `config.test` is true. This is how the integration test injects NMEA sentences without hardware (see `test/integration.js` sending UDP datagrams). Keep this path working when touching `processReceivedData`.
 
 **Admin / config messages** are handled in the `message:` callback in the constructor, driven by `admin/jsonConfig.json` buttons:
 - `list` → enumerate serial ports (`SerialPort.list()`) for the port dropdown.
