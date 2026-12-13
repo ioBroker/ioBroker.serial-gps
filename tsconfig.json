@@ -1,14 +1,15 @@
 // Root tsconfig to set the settings and power editor support for all TS files
 {
+    "extends": "@tsconfig/node22/tsconfig.json",
     "compileOnSave": true,
     "compilerOptions": {
         "noEmit": true,
-        "allowJs": true,
-        "checkJs": true,
+        "allowJs": false,
 
         "skipLibCheck": true, // Don't report errors in 3rd party definitions
         "noEmitOnError": true,
         "outDir": "./build",
+        "rootDir": "./src",
         "esModuleInterop": true,
         "resolveJsonModule": true,
         "module": "Node16",

@@ -1,8 +1,47 @@
 {
   "common": {
     "name": "serial-gps",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "news": {
+      "1.1.0": {
+        "en": "Added options to limit the updates of the GPS values: a minimal update interval, a minimal position change, a minimal direction change and a minimal speed for the direction\nThe settings are split into tabs. The new tab \"Current position\" shows the position on an OpenStreetMap map and the current GPS values. Admin 7.7.28+ is required",
+        "de": "Optionen zur Begrenzung der GPS-Werte hinzugefügt: minimales Aktualisierungsintervall, minimale Positionsänderung, minimale Richtungsänderung\nDie Einstellungen sind tabliert. Der neue Tab „Aktuelle Position“ zeigt die Position und GPS-Werte auf OpenStreetMap. Admin 7.7.28+ ist nötig",
+        "ru": "Добавлены опции для ограничения обновления значений GPS: минимальный интервал обновления, минимальное изменение положения, минимальное изменение направления и минимальная скорость направления\nНастройки разделены на вкладки. Новая вкладка «Текущее положение» показывает положение на карте OpenStreetMap и текущие значения GPS. Требуется администратор версии 7.7.28+",
+        "pt": "Opções adicionais para limitar as atualizações dos valores do GPS: intervalo mínimo, mudança de posição, mudança de direção e velocidade mínima de direção\nAs opções são divididas em abas. A nova aba “Posição atual” mostra a posição no mapa do OpenStreetMap e os valores atuais do GPS. Admin 7.7.28+ é exigido",
+        "nl": "Opties toegevoegd om de updates van de GPS-waarden te beperken: een minimaal update-interval, een minimale positieverandering, een minimale richtingsverandering en een minimale snelheid voor de richting\nDe instellingen zijn opgesplitst in tabbladen. Het nieuwe tabblad „Huidige positie” toont de positie op een OpenStreetMap-kaart en de huidige GPS-waarden. Admin 7.7.28+ is vereist",
+        "fr": "Ajout d'options pour limiter les mises à jour des valeurs GPS : intervalle de mise à jour minimal, changement de position minimal, changement de direction minimal et vitesse minimale\nLes réglages sont divisés en onglets. Le nouvel onglet « Position actuelle » indique la position sur une carte OpenStreetMap et les valeurs GPS actuelles. Admin 7.7.28+ est requis",
+        "it": "Aggiunte opzioni per limitare gli aggiornamenti dei valori GPS: intervallo di aggiornamento minimo, cambio di direzione minimo e velocità minima\nI settaggi sono divisi in schede. La nuova scheda «Posizione attuale» mostra la mappa OpenStreetMap e i valori GPS attuali. È richiesto Admin 7.7.28+",
+        "es": "Se han añadido opciones para limitar las actualizaciones de los valores del GPS: un intervalo de actualización mínimo, un cambio de posición mínimo, un cambio de dirección y una velocidad mínima de dirección\nLos ajustes se dividen en pestañas. La nueva pestaña «Posición actual» muestra la posición en un mapa de OpenStreetMap y los valores GPS actuales. Se necesita Admin 7.7.28+",
+        "pl": "Dodano opcje ograniczające aktualizacje wartości GPS: minimalny interwał aktualizacji, minimalna zmiana pozycji, minimalna zmiana kierunku i minimalna prędkość dla kierunku\nUstawienia są podzielone na karty. Nowa karta „Aktualna pozycja” pokazuje pozycję na mapie OpenStreetMap i bieżące wartości GPS. Administrator 7.7.28+ jest wymagany",
+        "uk": "Додані опції обмеження оновлень значень GPS: мінімальний інтервал оновлення, мінімальна зміна положення, мінімальна зміна напрямку руху та мінімальна швидкість для напрямку\nНалаштування розділені на вкладки. Нова вкладка «Поточна позиція» показує позицію на карті OpenStreetMap та поточні значення GPS. Адміністратор 7.7.28+ обов'язковий",
+        "zh-cn": "增加了限制 GPS 值更新的选项：最小更新间隔、最小位置变化、最小方向变化和最低方向速度\n设置分为多个选项卡。新的 “当前位置” 选项卡显示了OpenStreetMap地图上的位置和当前的GPS值。需要管理员 7.7.28+"
+      },
+      "1.0.2": {
+        "en": "Admin 7.6.20+ is required. Corrected the roles of some states. Fixed the integration test\nThe adapter reports the serial port it has open (and in test mode the UDP port 50547) to js-controller 8, which keeps a per-host registry of the occupied resources (`system.host.<name>.usedResources`). A second instance configured for the same GPS receiver is visible as a conflict, and the log names the other instance before the port is opened. An older js-controller is unaffected",
+        "de": "Admin 7.6.20+ ist nötig. Rollen einiger Staaten korrigiert. Integrationstest behoben\nDer Adapter meldet seinen offenen seriellen Port (und im Testmodus den UDP-Port 50547) an js-controller 8, der pro Host die belegten Ressourcen registriert (`system.host. <name>.usedResources`). Eine zweite Instanz für denselben GPS-Empfänger ist als Konflikt sichtbar und das Log benennt sie vor dem Öffnen des Ports. Ein älterer JS-Controller ist nicht betroffen",
+        "ru": "Требуется администратор версии 7.6.20+. Исправлены роли некоторых штатов. Исправлен интеграционный тест\nАдаптер сообщает об открытом последовательном порте (и в тестовом режиме о UDP-порте 50547) в js-controller 8, который ведет реестр занятых ресурсов для каждого хоста (`system.host). <name>.Используемые ресурсы»). Второй экземпляр, настроенный для того же GPS-приемника, виден как конфликт, а другой экземпляр перед открытием порта присваивается имя другому экземпляру. Более старый js-контроллер не затронут",
+        "pt": "Requer o Admin 7.6.20+. Corrigiu papéis de alguns estados. Teste de integração fixo\nO adaptador relata a porta serial aberta (e no modo de teste a porta UDP 50547) ao js-controller 8, que mantém um registro por host dos recursos ocupados (`system.host. <name>.usedResource`). Uma segunda instância configurada para o mesmo receptor GPS é visível como um conflito, e o log nomeia a outra antes da porta ser aberta. Um controlador js antigo não é afetado",
+        "nl": "Admin 7.6.20+ is vereist. De rollen van sommige staten gecorrigeerd. De integratietest is opgelost\nDe adapter rapporteert welke seriële poort open is (en in testmodus de UDP-poort 50547) naar js-controller 8, die per host een register bijhoudt van de bezette bronnen (`system.host. <name>. Gebruikte bronnen`). Een tweede instantie die voor dezelfde GPS-ontvanger is geconfigureerd, is zichtbaar als een conflict, en in het logboek wordt het andere exemplaar genoemd voordat de poort wordt geopend. Een oudere js-controller is niet beïnvloed",
+        "fr": "Admin 7.6.20+ est requis. Les rôles de certains États ont été corrigés. Test d'intégration corrigé\nL'adaptateur indique le port série ouvert (et en mode test, le port UDP 50547) à JS-Controller 8, qui tient un registre des ressources occupées par hôte (`system.host). <name>. Ressources utilisées). Une deuxième instance configurée pour le même récepteur GPS est visible comme un conflit, et le journal nomme l'autre instance avant l'ouverture du port. Un ancien contrôleur JS n'est pas affecté",
+        "it": "Serve Admin 7.6.20+. Corretto i ruoli di alcuni Stati. Risolto il test di integrazione\nL'adattatore riporta la porta seriale aperta (e in modalità test la porta UDP 50547) a js-controller 8, che registra le risorse occupate per host (`system.host. <name>.Risorse usate`). Una seconda istanza configurata per lo stesso ricevitore GPS è in conflitto e il log nomina l'altra prima di aprire la porta. Un vecchio js-controller è inalterato",
+        "es": "Se necesita Admin 7.6.20+. Corregí las funciones de algunos estados Arregló el test de integración\nEl adaptador informa del puerto serie que tiene abierto (y en modo de prueba, el puerto UDP 50547) al js-controller 8, que guarda un registro por host de los recursos ocupados (`system.host). <name>.Used Resources`). Una segunda instancia configurada para el mismo receptor GPS aparece como conflicto y el registro nombra la otra instancia antes de abrir el puerto. Un controlador js antiguo no se ve afectado",
+        "pl": "Wymagany jest Admin 7.6.20+. Poprawiono role niektórych państw. Naprawiono test integracji\nAdapter zgłasza otwarty port szeregowy (a w trybie testowym port UDP 50547) kontrolerowi js-8, który prowadzi rejestr zajętych zasobów na hosta (`system.host. <name>.UseDResources`). Druga instancja skonfigurowana dla tego samego odbiornika GPS jest widoczna jako konflikt, a dziennik nazywa drugie wystąpienie przed otwarciem portu. Starszy kontroler js nie ma wpływu",
+        "uk": "Адміністратор 7.6.20+ обов'язковий. Виправлено ролі деяких держав. Виправлено інтеграційний тест\nАдаптер повідомляє про відкритий послідовний порт (а в тестовому режимі порт UDP 50547) на js-controller 8, який зберігає реєстр зайнятих ресурсів для кожного хоста (`system.host. <name>.Використовувані ресурси '). Другий екземпляр, налаштований для того самого приймача GPS, відображається як конфлікт, а журнал називає інший екземпляр перед відкриттям порту. Старий js-контролер не впливає",
+        "zh-cn": "需要管理员 7.6.20+。更正了某些州的角色。修复了集成测试\n适配器向 js-controller 8 报告其打开的串行端口（在测试模式下还有 UDP 端口 50547），后者会保留每个主机上占用资源的注册表（`system.host）。<name>.usedResources`)。为同一 GPS 接收器配置的第二个实例显示为冲突，在打开端口之前，日志会命名另一个实例。较旧的 js 控制器不受影响"
+      },
+      "1.0.1": {
+        "en": "Adapter requires node.js >= 22 now.\nBy test of the port that already used by same instance, the port will be released for tests.",
+        "de": "Adapter benötigt jetzt node.js >= 22.\nWenn dieselbe Instanz den Port testet, wird er für Tests freigegeben.",
+        "ru": "Теперь для адаптера требуется файл node.js >= 22.\nПосле тестирования порта, который уже использовался тем же экземпляром, порт будет выпущен для тестирования.",
+        "pt": "O adaptador exige node.js >= 2.\nAo testar a porta já usada pela mesma instância, ela será liberada para testes.",
+        "nl": "Voor de adapter is nu node.js >= 22 nodig.\nDoor de poort te testen die al door hetzelfde exemplaar werd gebruikt, wordt de poort vrijgegeven voor tests.",
+        "fr": "Adapter nécessite node.js >= 22.\nEn testant le port déjà utilisé par la même instance, le port sera publié pour les tests.",
+        "it": "Adapter richiede node.js >= 2 ora.\nTestando la porta già usata dalla stessa istanza, la porta verrà rilasciata per i test.",
+        "es": "El adaptador necesita node.js >= 22 ahora.\nAl probar el puerto que ya usó la misma instancia, se lanzará el puerto para las pruebas.",
+        "pl": "Adapter wymaga teraz node.js >= 22.\nW wyniku testu portu, który był już używany przez tę samą instancję, port zostanie zwolniony do testów.",
+        "uk": "Тепер адаптер вимагає node.js >= 22.\nЗа допомогою тестування порту, який вже використовувався тим же екземпляром, порт буде випущений для тестів.",
+        "zh-cn": "适配器现在需要 node.js >= 22。\n通过测试同一实例已经使用的端口，将释放该端口进行测试。"
+      },
       "1.0.0": {
         "en": "Added possibility to select GPS device by name instead of path",
         "de": "Möglichkeit hinzugefügt, GPS-Gerät mit Namen anstelle des Pfads auszuwählen",
@@ -80,6 +119,7 @@
     "dataSource": "push",
     "tier": 3,
     "nogit": true,
+    "declareUsedResources": true,
     "adminUI": {
       "config": "json"
     },
@@ -104,7 +144,7 @@
     },
     "globalDependencies": [
       {
-        "admin": ">=7.6.17"
+        "admin": ">=7.7.28"
       }
     ]
   },
@@ -112,7 +152,11 @@
     "selectBy": "port",
     "serialPort": "/dev/ttyUSB0",
     "deviceId": "",
-    "baudRate": 4800
+    "baudRate": 4800,
+    "updateInterval": 0,
+    "minDistance": 0,
+    "minCourseChange": 0,
+    "minCourseSpeed": 0
   },
   "objects": [],
   "instanceObjects": [
@@ -242,7 +286,7 @@
           "zh-cn": "位置（纬度；经度）"
         },
         "type": "string",
-        "role": "value",
+        "role": "value.gps",
         "read": true,
         "write": false
       },
@@ -344,7 +388,7 @@
           "zh-cn": "海拔"
         },
         "type": "number",
-        "role": "value.gps.altitude",
+        "role": "value.gps.elevation",
         "unit": "m",
         "read": true,
         "write": false,
@@ -438,7 +482,7 @@
           "2": "DGPS fix"
         },
         "type": "number",
-        "role": "info",
+        "role": "value",
         "read": true,
         "write": false,
         "def": 0
@@ -488,7 +532,7 @@
           "zh-cn": "日期（ddmmyy）"
         },
         "type": "string",
-        "role": "value",
+        "role": "text",
         "read": true,
         "write": false,
         "def": ""
@@ -526,7 +570,7 @@
           "zh-cn": "2D或3D修复模式"
         },
         "type": "string",
-        "role": "info",
+        "role": "text",
         "read": true,
         "write": false,
         "states": {
