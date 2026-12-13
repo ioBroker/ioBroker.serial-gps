@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "serial-gps",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "news": {
+      "1.1.1": {
+        "en": "The received NMEA sentences are processed strictly in the order they arrive, so an older position can no longer overwrite a newer one\nThe reconnect timer and the wait of the port test are cleared when the adapter stops\nFixed the integration test and the issues reported by the repository checker",
+        "de": "Die eingegangenen NMEA-Sätze werden in der Reihenfolge ihres Eingangs verarbeitet, eine neue Position kann also nicht mehr überschreiben\nDer Reconnect-Timer und der Port-Test erlöschen, wenn der Adapter stoppt\nDer Integrationstest und die vom Repository-Checker gemeldeten Probleme behoben",
+        "ru": "Полученные предложения NMEA обрабатываются строго в том порядке, в котором они поступают, поэтому более старая позиция больше не может перезаписать новую\nТаймер повторного подключения и ожидание проверки порта снимаются при остановке адаптера\nИсправлен интеграционный тест и проблемы, о которых сообщала программа проверки репозитория",
+        "pt": "As sentenças recebidas do NMEA são processadas na ordem em que chegam, então um cargo antigo não substitui um novo\nO timer de reconexão e o teste da porta são apagados ao parar o adaptador\nCorrigido o teste de integração e os problemas relatados pelo repositório",
+        "nl": "De ontvangen NMEA-straffen worden strikt verwerkt in de volgorde waarin ze binnenkomen, zodat een oudere functie niet langer een nieuwe kan overschrijven\nDe timer voor het opnieuw aansluiten en het wachten op de poorttest zijn voorbij als de adapter stopt\nDe integratietest en de problemen die door de repository-checker zijn gemeld, zijn opgelost",
+        "fr": "Les phrases NMEA reçues sont traitées dans l'ordre d'arrivée, donc un ancien poste ne peut plus en remplacer un nouveau\nLe délai de reconnexion et l'attente du test du port s'annulent à l'arrêt de l'adaptateur\nCorrection du test d'intégration et des problèmes signalés par le Repository Checker",
+        "it": "Le frasi NMEA ricevute vengono elaborate in ordine di arrivo, quindi una vecchia posizione non può più sovrascrivere una nuova\nIl timer di riconnessione e il test della porta scendono quando l'adattatore si ferma\nRisolti il test di integrazione e i problemi segnalati dal Repository Checker",
+        "es": "Las frases de la NMEA recibidas se procesan estrictamente por el orden en que llegan, por lo que un puesto antiguo ya no puede sobrescribir uno nuevo\nEl tiempo de reconexión y la espera de la prueba de puerto se borran cuando el adaptador se detiene\nSe corrigió la prueba de integración y los problemas reportados por el revisor",
+        "pl": "Otrzymane wyroki NMEA są przetwarzane ściśle w kolejności, w jakiej przybywają, więc starsze stanowisko nie może już nadpisać nowszej\nZegar ponownego podłączenia i czas oczekiwania na test portu są wyczyszczone po zatrzymaniu adaptera\nNaprawiono test integracji i problemy zgłoszone przez moduł sprawdzający repozytorium",
+        "uk": "Отримані речення NMEA обробляються строго в тому порядку, в якому вони надходять, тому старша позиція більше не може перезаписати нову\nТаймер повторного підключення та очікування тесту порту очищаються, коли адаптер зупиняється\nВиправлено тест інтеграції та проблеми, про які повідомляє перевірка сховища",
+        "zh-cn": "收到的 NMEA 句子将严格按照其到达顺序进行处理，因此较旧的位置不能再覆盖较新的位置\n当适配器停止时，重新连接计时器和等待端口测试的时间将被清除\n修复了集成测试和存储库检查器报告的问题"
+      },
       "1.1.0": {
         "en": "Added options to limit the updates of the GPS values: a minimal update interval, a minimal position change, a minimal direction change and a minimal speed for the direction\nThe settings are split into tabs. The new tab \"Current position\" shows the position on an OpenStreetMap map and the current GPS values. Admin 7.7.28+ is required",
         "de": "Optionen zur Begrenzung der GPS-Werte hinzugefügt: minimales Aktualisierungsintervall, minimale Positionsänderung, minimale Richtungsänderung\nDie Einstellungen sind tabliert. Der neue Tab „Aktuelle Position“ zeigt die Position und GPS-Werte auf OpenStreetMap. Admin 7.7.28+ ist nötig",

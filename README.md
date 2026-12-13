@@ -41,6 +41,11 @@ Normally, all devices that deliver NMEA data via serial or USB should work. Here
 	### **WORK IN PROGRESS**
 -->
 ## Changelog
+### 1.1.1 (2026-12-13)
+* (@GermanBluefox) The received NMEA sentences are processed strictly in the order they arrive, so an older position can no longer overwrite a newer one
+* (@GermanBluefox) The reconnect timer and the wait of the port test are cleared when the adapter stops
+* (@GermanBluefox) Fixed the integration test and the issues reported by the repository checker
+
 ### 1.1.0 (2026-11-05)
 * (@GermanBluefox) Added options to limit the updates of the GPS values: a minimal update interval, a minimal position change, a minimal direction change and a minimal speed for the direction
 * (@GermanBluefox) The settings are split into tabs. The new tab "Current position" shows the position on an OpenStreetMap map and the current GPS values. Admin 7.7.28+ is required
