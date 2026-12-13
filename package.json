@@ -49,7 +49,6 @@
     "LICENSE"
   ],
   "scripts": {
-    "prepublishOnly": "npm run build",
     "test:integration": "mocha test/adapter.test.js --exit",
     "test:package": "mocha test/package.test.js --exit",
     "test": "npm run test:integration",

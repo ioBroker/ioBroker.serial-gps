@@ -97,7 +97,7 @@ export class SerialGpsAdapter extends Adapter {
     private serialPort?: SerialPort;
     /** Port path the live connection currently uses (resolved from config, may differ from config.serialPort in device mode) */
     private currentPath = '';
-    private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    private reconnectTimer: ioBroker.Timeout | undefined | null = null;
     private lastStates = new Map<string, { val: any; ts: number }>();
     /** gps.* states are written at most once per this interval (0 = every received value) */
     private updateIntervalMs = 0;
@@ -125,7 +125,7 @@ export class SerialGpsAdapter extends Adapter {
             unload: async callback => {
                 this.unloading = true;
                 if (this.reconnectTimer) {
-                    clearTimeout(this.reconnectTimer);
+                    this.clearTimeout(this.reconnectTimer);
                     this.reconnectTimer = null;
                 }
                 await this.closeUdpServer();
@@ -279,7 +279,7 @@ export class SerialGpsAdapter extends Adapter {
             this.log.info(`Closing serial port ${port} temporarily for test`);
             this.portReleased = true;
             if (this.reconnectTimer) {
-                clearTimeout(this.reconnectTimer);
+                this.clearTimeout(this.reconnectTimer);
                 this.reconnectTimer = null;
             }
             await this.closePort();
@@ -338,7 +338,12 @@ export class SerialGpsAdapter extends Adapter {
         testPort.on('data', dataListener);
 
         // Wait up to 2 seconds for data
-        await new Promise<void>(resolve => setTimeout(() => resolve(), 2000));
+        await new Promise<void>(resolve => {
+            // No timer while the adapter stops: then there is nothing to wait for
+            if (!this.setTimeout(() => resolve(), 2000)) {
+                resolve();
+            }
+        });
 
         testPort.off('data', dataListener);
         await new Promise<void>(resolve => {
@@ -641,7 +646,7 @@ export class SerialGpsAdapter extends Adapter {
         if (this.portReleased || this.unloading) {
             return;
         }
-        this.reconnectTimer ||= setTimeout(() => {
+        this.reconnectTimer ||= this.setTimeout(() => {
             this.reconnectTimer = null;
             this.log.info(`Reconnecting to serial port: ${this.currentPath || this.config.deviceId}`);
             this.openPort().catch((err: Error) => this.log.warn(`Error opening serial port: ${err.message || err}`));
@@ -692,7 +697,7 @@ export class SerialGpsAdapter extends Adapter {
 
             this.serialPort.on('data', async (data: Buffer): Promise<void> => {
                 if (this.reconnectTimer) {
-                    clearTimeout(this.reconnectTimer);
+                    this.clearTimeout(this.reconnectTimer);
                     this.reconnectTimer = null;
                 }
                 await this.processReceivedData(data);
