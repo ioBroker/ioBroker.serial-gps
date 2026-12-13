@@ -24,7 +24,9 @@ Releases use `@alcalzone/release-script`: `npm run release-patch | release-minor
 
 ## Architecture
 
-Everything lives in **`src/main.ts`** — a single `SerialGpsAdapter extends Adapter` class plus three pure module-level helpers. There is no parser module split; the NMEA logic is inline.
+Almost everything lives in **`src/main.ts`** — a single `SerialGpsAdapter extends Adapter` class plus three pure module-level helpers. There is no parser module split; the NMEA logic is inline. The only other module is `src/lib/usedResources.ts` (see below).
+
+**Used resources (js-controller 8):** `common.declareUsedResources: true` in `io-package.json` means the instance itself tells js-controller 8 which exclusive resources it occupies (`system.host.<name>.usedResources.serialPort`). Two types are reported (`usedResources.<type>`): `serialPort` and, in test mode, `udpPort`. `openPort()` asks for a conflicting instance before opening (`reportResourceConflict`), registers the resolved path once `open` succeeds and frees it on `close` (not on unload — the host handles stopped instances). `openUdpServer()` asks before binding and registers on `listening`; it is never freed, because the socket only closes on unload. The admin `test`/`detectBaudRate` only ask for conflicts. All helpers are feature-detected (`CONTROLLER_USED_RESOURCES`) and never throw, so older controllers are unaffected. A new resource type goes into the `UsedResources` map in that module.
 
 **Data flow:** raw bytes → `processReceivedData()` (line buffering on `\n`) → `parseData()` (splits a line into `$`-delimited sentences, verifies checksum, dispatches by sentence type) → `setStateIfChangedAsync()` → ioBroker states under `gps.*` and `info.connection`.
 
@@ -36,6 +38,7 @@ Everything lives in **`src/main.ts`** — a single `SerialGpsAdapter extends Ada
 - `list` → enumerate serial ports (`SerialPort.list()`) for the port dropdown.
 - `detectBaudRate` → probe `[4800, 9600, 19200, 38400, 57600, 115200]` by opening each and watching 2s for a `$GxGGA`/`$GxRMC` sentence.
 - `test` → confirm a GPS receiver responds on a given port/baud.
+- `getMapUrl` → URL for the `iframeSendTo` of the "Current position" tab: `adapter/serial-gps/map.html?instance=N`, relative so that it is resolved against the admin page (reverse proxy prefix). `admin/map.html` is a static page served by admin; it loads `../../lib/js/socket.io.js` from admin (same connection as the classic settings pages), Leaflet from cdnjs, and subscribes to `serial-gps.N.gps.*` (position from `gps.latlon`, which is written in one piece). The other values of that tab are plain jsonConfig `state` items.
 Both `detectBaudRate` and `test` temporarily `closePort()` the live port if it matches, then `openPort()` again afterward.
 
 **NMEA parsing specifics worth knowing before editing `parseData`:**
@@ -44,7 +47,7 @@ Both `detectBaudRate` and `test` temporarily `closePort()` the live port if it m
 - GGA sentences carry time but no date, so `lastDate` is cached from the most recent RMC and reused for GGA timestamps (`parseNmeaDateTime`).
 - `position` state is `lon;lat`; `latlon` state is `lat;lon` — these orderings are intentional and consumed differently downstream.
 
-**State writes are throttled:** `setStateIfChangedAsync()` skips writes when the value is unchanged *and* less than 60s old (dedup via the `lastStates` map). Use it rather than `setStateAsync` for the high-frequency `gps.*` states.
+**State writes are throttled:** `setStateIfChangedAsync()` skips writes when the value is unchanged *and* less than 60s old (dedup via the `lastStates` map). On top of it, `gps.*` values go through `setGpsStateAsync()` (at most once per `config.updateInterval` seconds) and the four position states through `setPositionAsync()` (interval plus `config.minDistance` meters from the last written position, `distanceMeters()` haversine). `gps.course` goes through `setCourseAsync()` (interval plus `config.minCourseChange` degrees, wrap-around at 360°, and only while the RMC speed is at least `config.minCourseSpeed` km/h). `info.connection` is never throttled. All four options default to `0` (off = previous behavior).
 
 ## Conventions
 

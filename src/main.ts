@@ -2,6 +2,7 @@ import { type Socket, createSocket } from 'node:dgram';
 import { SerialPort } from 'serialport';
 import { Adapter, type AdapterOptions } from '@iobroker/adapter-core'; // Get common adapter utils
 import type { SerialGpsAdapterConfig } from './types';
+import { freeUsedResource, registerUsedResource, reportResourceConflict } from './lib/usedResources';
 
 function verifyChecksum(sentence: string): boolean {
     const asterisk = sentence.indexOf('*');
@@ -82,6 +83,15 @@ function parseNmeaDateTime(timeStr?: string, dateStr?: string): number | null {
     return Date.UTC(year, month, day, hh, mm, ss, ms);
 }
 
+/** Horizontal distance in meters between two positions (haversine, mean earth radius) */
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const toRad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * toRad;
+    const dLon = (lon2 - lon1) * toRad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 export class SerialGpsAdapter extends Adapter {
     declare config: SerialGpsAdapterConfig;
     private serialPort?: SerialPort;
@@ -89,15 +99,31 @@ export class SerialGpsAdapter extends Adapter {
     private currentPath = '';
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     private lastStates = new Map<string, { val: any; ts: number }>();
+    /** gps.* states are written at most once per this interval (0 = every received value) */
+    private updateIntervalMs = 0;
+    /** Position states are written only after moving at least this far (0 = off) */
+    private minDistance = 0;
+    /** Course is written only after changing at least this many degrees (0 = off) */
+    private minCourseChange = 0;
+    /** Course is written only while moving at least this fast in km/h, a standing receiver reports random directions (0 = off) */
+    private minCourseSpeed = 0;
+    /** Last position written to the states, base for interval and distance of the next one */
+    private lastPosition: { lat: number; lon: number } | null = null;
     private recvBuffer = '';
+    /** A loop is taking lines out of `recvBuffer`; a second one would interleave the sentences */
+    private parsingBuffer = false;
     private lastDate = ''; // ddmmyy aus letztem RMC, für GGA Zeitkombination
     private udpServer?: Socket;
+    /** Live port is closed on purpose (baud rate detection / test running) - do not reconnect */
+    private portReleased = false;
+    private unloading = false;
 
     public constructor(options: Partial<AdapterOptions> = {}) {
         super({
             ...options,
             name: 'serial-gps',
             unload: async callback => {
+                this.unloading = true;
                 if (this.reconnectTimer) {
                     clearTimeout(this.reconnectTimer);
                     this.reconnectTimer = null;
@@ -196,6 +222,19 @@ export class SerialGpsAdapter extends Adapter {
 
                             break;
 
+                        case 'getMapUrl':
+                            // "Current position" tab of the settings (iframeSendTo): admin/map.html, served by admin
+                            // relative to its own page, so it also works behind a reverse proxy with a path prefix
+                            if (obj.callback) {
+                                this.sendTo(
+                                    obj.from,
+                                    obj.command,
+                                    `adapter/serial-gps/map.html?instance=${this.instance}`,
+                                    obj.callback,
+                                );
+                            }
+                            break;
+
                         case 'test':
                             if (obj.callback) {
                                 try {
@@ -226,17 +265,40 @@ export class SerialGpsAdapter extends Adapter {
         });
     }
 
-    private async test(port: string, baudRate: string | number): Promise<boolean> {
-        let portClosed = false;
-        if (this.currentPath === port) {
-            portClosed = true;
+    /**
+     * Run `fn` with exclusive access to `port`. If the live connection uses the same port,
+     * it is closed before and reopened afterward (also if `fn` fails), without auto-reconnect in between.
+     */
+    private async withPortReleased<T>(port: string, fn: () => Promise<T>): Promise<T> {
+        const release = !!port && this.currentPath === port && !this.portReleased;
+        if (port) {
+            // Name another instance that declared this port, before the test fails to open it
+            await reportResourceConflict(this, 'serialPort', { port }, 'the test');
+        }
+        if (release) {
+            this.log.info(`Closing serial port ${port} temporarily for test`);
+            this.portReleased = true;
+            if (this.reconnectTimer) {
+                clearTimeout(this.reconnectTimer);
+                this.reconnectTimer = null;
+            }
             await this.closePort();
         }
-        const result = await this.testPort(port, baudRate);
-        if (portClosed) {
-            await this.openPort();
+        try {
+            return await fn();
+        } finally {
+            if (release) {
+                this.portReleased = false;
+                if (!this.unloading) {
+                    this.log.info(`Reopening serial port after test`);
+                    await this.openPort();
+                }
+            }
         }
-        return result;
+    }
+
+    private test(port: string, baudRate: string | number): Promise<boolean> {
+        return this.withPortReleased(port, () => this.testPort(port, baudRate));
     }
 
     private async testPort(port: string, baudRate: number | string): Promise<boolean> {
@@ -296,27 +358,18 @@ export class SerialGpsAdapter extends Adapter {
         return false;
     }
 
-    private async detectBaudRate(port: string): Promise<number> {
-        let portClosed = false;
-        if (this.currentPath === port) {
-            portClosed = true;
-            await this.closePort();
-        }
-        const baudRatesToTest = [4800, 9600, 19200, 38400, 57600, 115200];
-        for (const baudRate of baudRatesToTest) {
-            this.log.info(`Testing baud rate: ${baudRate}`);
-            if (await this.testPort(port, baudRate)) {
-                if (portClosed) {
-                    await this.openPort();
+    private detectBaudRate(port: string): Promise<number> {
+        return this.withPortReleased(port, async () => {
+            const baudRatesToTest = [4800, 9600, 19200, 38400, 57600, 115200];
+            for (const baudRate of baudRatesToTest) {
+                this.log.info(`Testing baud rate: ${baudRate}`);
+                if (await this.testPort(port, baudRate)) {
+                    return baudRate;
                 }
-                return baudRate;
             }
-        }
-        this.log.warn(`Could not detect baud rate for port: ${port}`);
-        if (portClosed) {
-            await this.openPort();
-        }
-        return 0;
+            this.log.warn(`Could not detect baud rate for port: ${port}`);
+            return 0;
+        });
     }
 
     /**
@@ -350,11 +403,13 @@ export class SerialGpsAdapter extends Adapter {
     }
 
     private closePort(): Promise<void> {
-        if (this.serialPort) {
+        const port = this.serialPort;
+        if (port) {
+            this.serialPort = undefined;
             return new Promise(resolve => {
                 try {
-                    if (this.serialPort!.isOpen) {
-                        this.serialPort!.close(err => {
+                    if (port.isOpen) {
+                        port.close(err => {
                             if (err) {
                                 this.log.error(`Error closing serial port: ${err.message || err}`);
                             }
@@ -366,7 +421,6 @@ export class SerialGpsAdapter extends Adapter {
                 } catch (e) {
                     this.log.warn(`Error while closing port: ${(e as Error).message || e}`);
                 }
-                this.serialPort = undefined;
                 resolve();
             });
         }
@@ -383,6 +437,58 @@ export class SerialGpsAdapter extends Adapter {
         }
         this.lastStates.set(id, { val: value, ts: now });
         await this.setStateAsync(id, value, true);
+    }
+
+    /** Write a gps.* value, but not more often than the configured update interval */
+    private async setGpsStateAsync(id: string, value: ioBroker.StateValue): Promise<void> {
+        const prev = this.lastStates.get(id);
+        if (prev && this.updateIntervalMs && Date.now() - prev.ts < this.updateIntervalMs) {
+            // a change within the interval is dropped; the next value after it is written
+            return;
+        }
+        await this.setStateIfChangedAsync(id, value);
+    }
+
+    /**
+     * Write latitude, longitude, position and latlon together. Besides the update interval, a new
+     * position is only taken over after moving at least `minDistance` meters from the last written one,
+     * so that the jitter of a standing receiver does not produce updates.
+     */
+    private async setPositionAsync(lat: number, lon: number): Promise<void> {
+        const last = this.lastPosition;
+        if (last) {
+            // latlon changes with every new position, so its last write is the last position update
+            const prev = this.lastStates.get('gps.latlon');
+            if (prev && this.updateIntervalMs && Date.now() - prev.ts < this.updateIntervalMs) {
+                return;
+            }
+            if (this.minDistance && distanceMeters(last.lat, last.lon, lat, lon) < this.minDistance) {
+                return;
+            }
+        }
+        this.lastPosition = { lat, lon };
+        await this.setStateIfChangedAsync('gps.latitude', lat);
+        await this.setStateIfChangedAsync('gps.longitude', lon);
+        await this.setStateIfChangedAsync('gps.position', `${lon};${lat}`);
+        await this.setStateIfChangedAsync('gps.latlon', `${lat};${lon}`);
+    }
+
+    /**
+     * Write the course only while moving at least `minCourseSpeed` km/h, and only if it turned at least
+     * `minCourseChange` degrees from the last written one (359° -> 1° is 2°). When standing, the last direction stays.
+     */
+    private async setCourseAsync(course: number, speedKmh: number): Promise<void> {
+        if (this.minCourseSpeed && speedKmh < this.minCourseSpeed) {
+            return;
+        }
+        const prev = this.lastStates.get('gps.course');
+        if (prev && this.minCourseChange) {
+            const diff = Math.abs(course - prev.val) % 360;
+            if (Math.min(diff, 360 - diff) < this.minCourseChange) {
+                return;
+            }
+        }
+        await this.setGpsStateAsync('gps.course', course);
     }
 
     private async parseData(text: string): Promise<void> {
@@ -429,22 +535,19 @@ export class SerialGpsAdapter extends Adapter {
                     if (timeStr) {
                         const ts = parseNmeaDateTime(timeStr, this.lastDate || undefined);
                         if (ts !== null) {
-                            await this.setStateIfChangedAsync('gps.timestamp', ts);
+                            await this.setGpsStateAsync('gps.timestamp', ts);
                         }
                     }
                     if (!isNaN(fix)) {
-                        await this.setStateIfChangedAsync('gps.fix_quality', fix);
+                        await this.setGpsStateAsync('gps.fix_quality', fix);
                     }
                     if (lat !== null && lon !== null) {
-                        await this.setStateIfChangedAsync('gps.latitude', lat);
-                        await this.setStateIfChangedAsync('gps.longitude', lon);
-                        await this.setStateIfChangedAsync('gps.position', `${lon};${lat}`);
-                        await this.setStateIfChangedAsync('gps.latlon', `${lat};${lon}`);
+                        await this.setPositionAsync(lat, lon);
                         this.log.debug(`GGA parsed: lat=${lat}, lon=${lon}`);
                     }
-                    await this.setStateIfChangedAsync('gps.satellites', sats);
-                    await this.setStateIfChangedAsync('gps.hdop', hdop);
-                    await this.setStateIfChangedAsync('gps.altitude', alt);
+                    await this.setGpsStateAsync('gps.satellites', sats);
+                    await this.setGpsStateAsync('gps.hdop', hdop);
+                    await this.setGpsStateAsync('gps.altitude', alt);
 
                     const connected = fix > 0;
                     await this.setStateIfChangedAsync('info.connection', connected);
@@ -461,25 +564,22 @@ export class SerialGpsAdapter extends Adapter {
                     // speichere Datum für spätere GGA-Zeiten
                     if (dateStr) {
                         this.lastDate = dateStr;
-                        await this.setStateIfChangedAsync('gps.date', dateStr);
+                        await this.setGpsStateAsync('gps.date', dateStr);
                     }
                     // timestamp (Zeit + Datum)
                     const ts = parseNmeaDateTime(timeStr, dateStr);
                     if (ts !== null) {
-                        await this.setStateIfChangedAsync('gps.timestamp', ts);
+                        await this.setGpsStateAsync('gps.timestamp', ts);
                     }
                     if (lat !== null && lon !== null) {
-                        await this.setStateIfChangedAsync('gps.latitude', lat);
-                        await this.setStateIfChangedAsync('gps.longitude', lon);
-                        await this.setStateIfChangedAsync('gps.position', `${lon};${lat}`);
-                        await this.setStateIfChangedAsync('gps.latlon', `${lat};${lon}`);
+                        await this.setPositionAsync(lat, lon);
                         this.log.debug(`RMC parsed: lat=${lat}, lon=${lon}`);
                     }
                     // convert knots to km/h
                     const speedKmh = +(speedKnots * 1.852).toFixed(2);
-                    await this.setStateIfChangedAsync('gps.speed_knots', speedKnots);
-                    await this.setStateIfChangedAsync('gps.speed_kmh', speedKmh);
-                    await this.setStateIfChangedAsync('gps.course', course);
+                    await this.setGpsStateAsync('gps.speed_knots', speedKnots);
+                    await this.setGpsStateAsync('gps.speed_kmh', speedKmh);
+                    await this.setCourseAsync(course, speedKmh);
 
                     const connected = status === 'A';
                     await this.setStateIfChangedAsync('info.connection', connected);
@@ -493,11 +593,11 @@ export class SerialGpsAdapter extends Adapter {
                     // fix_mode: '2' -> "2D", '3' -> "3D", sonst original
                     const fixModeLabel = fixMode === '2' ? '2D' : fixMode === '3' ? '3D' : fixMode;
 
-                    await this.setStateIfChangedAsync('gps.fix_mode', fixModeLabel);
-                    await this.setStateIfChangedAsync('gps.pdop', pdop);
+                    await this.setGpsStateAsync('gps.fix_mode', fixModeLabel);
+                    await this.setGpsStateAsync('gps.pdop', pdop);
                     // hdop wird ggf. bereits durch GGA gesetzt; trotzdem aktualisieren ist ok
-                    await this.setStateIfChangedAsync('gps.hdop', hdop);
-                    await this.setStateIfChangedAsync('gps.vdop', vdop);
+                    await this.setGpsStateAsync('gps.hdop', hdop);
+                    await this.setGpsStateAsync('gps.vdop', vdop);
                 } else {
                     // other sentence types can be handled if needed
                     this.log.silly(`Unhandled NMEA sentence: ${type}`);
@@ -508,25 +608,39 @@ export class SerialGpsAdapter extends Adapter {
         }
     }
 
+    /**
+     * Append a chunk and parse the complete lines in the order they arrived. The chunk is appended
+     * synchronously; while a previous call is still parsing, that call also takes the new lines, so
+     * a later position can never be written before an earlier one.
+     */
     private async processReceivedData(data: Buffer): Promise<void> {
-        const chunk = data.toString('utf8');
-        this.recvBuffer += chunk;
-
-        let idx = this.recvBuffer.indexOf('\n');
-        // process complete lines only (lines end with `\n`)
-        while (idx !== -1) {
-            const line = this.recvBuffer.slice(0, idx + 1); // include newline
-            this.recvBuffer = this.recvBuffer.slice(idx + 1);
-            try {
-                await this.parseData(line);
-            } catch (e) {
-                this.log.error(`Error processing serial data: ${(e as Error).message || e}`);
+        this.recvBuffer += data.toString('utf8');
+        if (this.parsingBuffer) {
+            return;
+        }
+        this.parsingBuffer = true;
+        try {
+            let idx = this.recvBuffer.indexOf('\n');
+            // process complete lines only (lines end with `\n`)
+            while (idx !== -1) {
+                const line = this.recvBuffer.slice(0, idx + 1); // include newline
+                this.recvBuffer = this.recvBuffer.slice(idx + 1);
+                try {
+                    await this.parseData(line);
+                } catch (e) {
+                    this.log.error(`Error processing serial data: ${(e as Error).message || e}`);
+                }
+                idx = this.recvBuffer.indexOf('\n');
             }
-            idx = this.recvBuffer.indexOf('\n');
+        } finally {
+            this.parsingBuffer = false;
         }
     }
 
     private scheduleReconnect(): void {
+        if (this.portReleased || this.unloading) {
+            return;
+        }
         this.reconnectTimer ||= setTimeout(() => {
             this.reconnectTimer = null;
             this.log.info(`Reconnecting to serial port: ${this.currentPath || this.config.deviceId}`);
@@ -547,19 +661,33 @@ export class SerialGpsAdapter extends Adapter {
             return;
         }
 
+        // The path may change between reconnects in 'device' mode, so the handlers below keep their own copy
+        const usedSerialPort = {
+            port: this.currentPath,
+            baudRate: parseInt(this.config.baudRate as string, 10) || 9600,
+        };
+
+        // Who else declared this port? Asked before it is opened - afterwards the operating
+        // system has decided it, and the error does not name the other instance
+        await reportResourceConflict(this, 'serialPort', usedSerialPort, 'the GPS receiver');
+
         try {
             this.serialPort = new SerialPort({
-                path: this.currentPath,
-                baudRate: parseInt(this.config.baudRate as string, 10) || 9600,
+                path: usedSerialPort.port,
+                baudRate: usedSerialPort.baudRate,
                 autoOpen: false,
             });
 
             this.serialPort.open(err => {
                 if (err) {
                     this.log.error(`Failed to open serial port ${this.currentPath}: ${err.message || err}`);
+                    this.setStateIfChangedAsync('info.connection', false).catch(() => {});
+                    this.scheduleReconnect();
                     return;
                 }
                 this.log.info(`Serial port opened: ${this.currentPath} @ ${this.config.baudRate}`);
+                // Reported only now: a port that could not be opened is not held by this instance
+                void registerUsedResource(this, 'serialPort', usedSerialPort);
             });
 
             this.serialPort.on('data', async (data: Buffer): Promise<void> => {
@@ -578,6 +706,11 @@ export class SerialGpsAdapter extends Adapter {
 
             this.serialPort.on('close', async (): Promise<void> => {
                 this.log.info(`Serial port closed: ${this.currentPath}`);
+                if (!this.unloading) {
+                    // Free again until the reconnect gets the port back. Not on unload: the host
+                    // marks the entries of a stopped instance as no longer held by itself
+                    void freeUsedResource(this, 'serialPort', { port: usedSerialPort.port });
+                }
                 await this.setStateIfChangedAsync('info.connection', false);
                 this.scheduleReconnect();
             });
@@ -589,14 +722,18 @@ export class SerialGpsAdapter extends Adapter {
         }
     }
 
-    private openUdpServer(port: number = 50547): void {
+    private async openUdpServer(port: number = 50547): Promise<void> {
+        // Who else declared this port? Asked before binding - afterwards the bind error does not name the other instance
+        await reportResourceConflict(this, 'udpPort', { port }, 'the test server');
+
         try {
             const sock = createSocket('udp4');
 
             sock.on('message', async (data: Buffer): Promise<void> => {
+                // Pushed to the handler first: it appends synchronously, so the datagrams keep their order
+                const processing = this.processReceivedData(Buffer.from(`${data.toString()}\n`));
                 await this.setStateIfChangedAsync('info.connection', true);
-                // Just push the data to handler
-                await this.processReceivedData(Buffer.from(`${data.toString()}\n`));
+                await processing;
             });
 
             sock.on('error', (err: Error) => this.log.error(`UDP server error: ${err.message || err}`));
@@ -606,6 +743,13 @@ export class SerialGpsAdapter extends Adapter {
                 this.log.debug(
                     `UDP server listening on ${typeof address === 'string' ? address : `${address.address}:${address.port} for test purposes`}`,
                 );
+                // Reported only now: a port that could not be bound is not held by this instance.
+                // Not freed on close: the socket only closes on unload, and the host handles stopped instances
+                void registerUsedResource(this, 'udpPort', {
+                    port: address.port,
+                    bind: address.address,
+                    family: address.family === 'IPv6' ? 6 : 4,
+                });
             });
 
             sock.bind(port);
@@ -636,9 +780,20 @@ export class SerialGpsAdapter extends Adapter {
 
     async main(): Promise<void> {
         await this.setStateAsync('info.connection', false, true);
+
+        this.updateIntervalMs = Math.max(0, parseFloat(this.config.updateInterval as string) || 0) * 1000;
+        this.minDistance = Math.max(0, parseFloat(this.config.minDistance as string) || 0);
+        this.minCourseChange = Math.max(0, parseFloat(this.config.minCourseChange as string) || 0);
+        this.minCourseSpeed = Math.max(0, parseFloat(this.config.minCourseSpeed as string) || 0);
+        if (this.updateIntervalMs || this.minDistance || this.minCourseChange || this.minCourseSpeed) {
+            this.log.info(
+                `GPS values are updated at most every ${this.updateIntervalMs / 1000}s, position after moving at least ${this.minDistance}m, course after turning at least ${this.minCourseChange}° and from ${this.minCourseSpeed}km/h`,
+            );
+        }
+
         if (this.config.test) {
             // Open UDP port 50547 for test purposes
-            this.openUdpServer(50547);
+            await this.openUdpServer(50547);
         }
 
         this.openPort().catch((err: Error) => this.log.error(`Error opening serial port: ${err.message || err}`));

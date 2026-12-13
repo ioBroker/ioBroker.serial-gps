@@ -26,6 +26,19 @@ function checkConnection(done, counter) {
     });
 }
 
+async function waitForValue(id, expected, timeoutMs = 10000) {
+    const until = Date.now() + timeoutMs;
+    let state;
+    do {
+        state = await new Promise(resolve => states.getState(id, (_err, state) => resolve(state)));
+        if (typeof state?.val === 'number' && Math.abs(state.val - expected) < 0.000001) {
+            return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+    } while (Date.now() < until);
+    throw new Error(`State ${id} expected to be ${expected} but found ${state?.val}`);
+}
+
 let interval = null;
 
 function sendDataToImitateConnection() {
@@ -62,7 +75,7 @@ describe.only('serial-gps: Test parser', () => {
 
             await setup.setAdapterConfig(config.common, config.native);
 
-            setup.startController((_objects, _states) => {
+            setup.startController(true, (_objects, _states) => {
                 objects = _objects;
                 states = _states;
                 _done();
@@ -92,16 +105,13 @@ describe.only('serial-gps: Test parser', () => {
             });
         }
         sock.close();
-        // check the values
-        let state = await new Promise(resolve => states.getState('serial-gps.0.gps.latitude', (_err, state) => resolve(state)));
-        if (state.val !== 43.527715) {
-            throw new Error(`State info.connection expected to be true but found ${state.val}`);
-        }
-        state = await new Promise(resolve => states.getState('serial-gps.0.gps.longitude', (_err, state) => resolve(state)));
-        if (state.val !== 15.96399) {
-            throw new Error(`State info.connection expected to be true but found ${state.val}`);
-        }
-    }).timeout(5000);
+        // The adapter processes the datagrams asynchronously: wait until the last position of data.txt
+        // (4331.6610,N,01557.8418,E) arrived, an older one or the default 0 means it is not through yet
+        await waitForValue('serial-gps.0.gps.latitude', 43.527683);
+        await waitForValue('serial-gps.0.gps.longitude', 15.96403);
+        await waitForValue('serial-gps.0.gps.speed_knots', 0.12);
+        await waitForValue('serial-gps.0.gps.course', 251.08);
+    }).timeout(15000);
 
 
     after('serial-gps Server: Stop js-controller', function (_done) {
